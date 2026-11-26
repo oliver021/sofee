@@ -5,6 +5,7 @@
   import Markdown from './Markdown.svelte';
   import RunErrorBox from './RunErrorBox.svelte';
   import ThinkingIndicator from './ThinkingIndicator.svelte';
+  import { tooltip } from '../actions/tooltip.js';
 
   interface Props {
     id: string;
@@ -66,6 +67,10 @@
   let speakerLabel = $derived(role === 'user' ? t('message.you') : t('message.assistant'));
   // The reply has not started: the indicator holds its height until the first text arrives.
   let waiting = $derived(role === 'assistant' && text.length === 0 && status === 'pending');
+  // A failed reply carries its own Retry in the error box: rating or regenerating it would only
+  // duplicate that, and with no text there is nothing to copy.
+  let failed = $derived(role === 'assistant' && status === 'error');
+  let showCopy = $derived(!failed || text.length > 0);
 </script>
 
 <!-- <article> already carries an implicit role of "article" (HTML-AAM) — ux-foundations.md
@@ -114,58 +119,60 @@
   </div>
 
   <div class="actions">
-    <button
-      type="button"
-      class="action-btn"
-      aria-label={t('message.copy')}
-      title={copied ? t('message.copied') : t('message.copy')}
-      onclick={onCopy}
-    >
-      <IconCopy size={16} />
-    </button>
+    {#if showCopy}
+      <button
+        type="button"
+        class="action-btn"
+        aria-label={t('message.copy')}
+        use:tooltip={{ text: copied ? t('message.copied') : t('message.copy') }}
+        onclick={onCopy}
+      >
+        <IconCopy size={16} />
+      </button>
+    {/if}
     {#if role === 'user' && onEdit}
       <button
         type="button"
         class="action-btn"
         aria-label={t('message.edit')}
-        title={t('message.edit')}
+        use:tooltip={{ text: t('message.edit') }}
         onclick={onEdit}
       >
         <IconEdit size={16} />
       </button>
     {/if}
-    {#if role === 'assistant' && onRegenerate}
+    {#if role === 'assistant' && !failed && onRegenerate}
       <button
         type="button"
         class="action-btn"
         aria-label={t('message.regenerate')}
-        title={t('message.regenerate')}
+        use:tooltip={{ text: t('message.regenerate') }}
         onclick={onRegenerate}
       >
         <IconRefresh size={16} />
       </button>
     {/if}
-    {#if role === 'assistant' && onGoodResponse}
+    {#if role === 'assistant' && !failed && onGoodResponse}
       <button
         type="button"
         class="action-btn"
         class:pressed={feedback === 'good'}
         aria-label={t('message.goodResponse')}
         aria-pressed={feedback === 'good'}
-        title={t('message.goodResponse')}
+        use:tooltip={{ text: t('message.goodResponse') }}
         onclick={onGoodResponse}
       >
         <IconThumbsUp size={16} />
       </button>
     {/if}
-    {#if role === 'assistant' && onBadResponse}
+    {#if role === 'assistant' && !failed && onBadResponse}
       <button
         type="button"
         class="action-btn"
         class:pressed={feedback === 'bad'}
         aria-label={t('message.badResponse')}
         aria-pressed={feedback === 'bad'}
-        title={t('message.badResponse')}
+        use:tooltip={{ text: t('message.badResponse') }}
         onclick={onBadResponse}
       >
         <IconThumbsDown size={16} />
@@ -280,13 +287,28 @@
     transition: opacity var(--motion-menu-duration) var(--motion-menu-easing);
   }
 
+  /* Each 44 px target holds a 16 px glyph: pull the row out by the difference so the first
+     glyph lines up with the reply's text and the last with the edge of the user's bubble,
+     instead of sitting 14 px inside them. */
+  .message.assistant .actions {
+    margin-inline-start: calc((16px - var(--target-min)) / 2);
+  }
+
   .message.user .actions {
     align-self: flex-end;
+    margin-inline-end: calc((16px - var(--target-min)) / 2);
   }
 
   .message:hover .actions,
   .message:focus-within .actions {
     opacity: 1;
+  }
+
+  /* A touch screen has no hover to reveal them, so they stay visible there. */
+  @media (hover: none) {
+    .actions {
+      opacity: 1;
+    }
   }
 
   /* ux-foundations.md §8: 44 x 44 px targets for every control, the message actions included. */
@@ -303,10 +325,13 @@
     cursor: pointer;
   }
 
-  .action-btn:hover {
-    color: var(--p-ink);
-    background: color-mix(in oklab, var(--p-ink) 8%, transparent);
-    border-color: var(--p-line);
+  /* Not on touch: a tapped button would keep the highlight until the next tap elsewhere. */
+  @media (hover: hover) {
+    .action-btn:hover {
+      color: var(--p-ink);
+      background: color-mix(in oklab, var(--p-ink) 8%, transparent);
+      border-color: var(--p-line);
+    }
   }
 
   .action-btn.pressed {

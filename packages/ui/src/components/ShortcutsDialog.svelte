@@ -17,7 +17,13 @@
   let rows = $derived(shortcutRows(t));
 </script>
 
-<Dialog titleText={t('shortcuts.title')} {triggerEl} {onClose}>
+<Dialog
+  titleText={t('shortcuts.title')}
+  {triggerEl}
+  {onClose}
+  showClose
+  closeLabel={t('shortcuts.close')}
+>
   <dl class="shortcut-list">
     {#each rows as row, i (i)}
       <div class="row">

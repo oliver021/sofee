@@ -1,7 +1,7 @@
 """Catálogo -> modelo de chat de LangChain para el agente.
 
-Usa `ChatOpenAI` contra el `base_url` que resuelve el registro de providers: los
-cuatro `kind` son compatibles con OpenAI. La key se descifra aquí, en el momento
+Usa `ChatOpenAI` contra el `base_url` que resuelve el registro de providers (los
+cuatro `kind` OpenAI-compatibles) y `ChatAnthropic` para el `kind` `anthropic`. La key se descifra aquí, en el momento
 de resolver, y nunca se guarda ni se registra.
 """
 
@@ -11,17 +11,19 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from langchain_core.language_models import BaseChatModel
+from langchain_anthropic import ChatAnthropic
 from langchain_openai import ChatOpenAI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.providers.registry import resolved_base_url
 from ..models.catalog import ModelCatalogEntry
-from ..models.provider import Provider, ProviderModel
+from ..models.provider import Provider, ProviderKind, ProviderModel
 from ..services.catalog import bindings_with_availability, is_agent_ready
 from ..services.providers import resolve_provider_secret
 
 DEFAULT_CONTEXT_WINDOW = 32_000
+ANTHROPIC_MAX_TOKENS = 16_000
 
 
 class ModelUnavailable(Exception):
@@ -47,6 +49,27 @@ ChatModelFactory = Callable[[Provider, ProviderModel, str], BaseChatModel]
 
 def build_chat_model(provider: Provider, provider_model: ProviderModel, api_key: str) -> BaseChatModel:
     base_url = resolved_base_url(provider.kind, provider.base_url)
+    profile = {
+        "max_input_tokens": provider_model.context_window or DEFAULT_CONTEXT_WINDOW,
+        "tool_calling": True,
+    }
+    if provider.kind is ProviderKind.anthropic:
+        # El perfil propio de langchain-anthropic (ventana real, mid_conversation_*, etc.) se
+        # conserva; un dict pasado a `profile` lo sustituiría entero. Solo se ajusta la ventana
+        # si el admin la fijó.
+        # API nativa de Anthropic. Sin temperatura ni `thinking`: los Claude 5.x razonan en modo
+        # adaptativo por defecto y rechazan los valores de muestreo no estándar.
+        chat = ChatAnthropic(
+            model=provider_model.model_id,
+            base_url=base_url,
+            api_key=api_key,
+            default_headers=provider.default_headers or None,
+            max_tokens=ANTHROPIC_MAX_TOKENS,
+            stream_usage=True,
+        )
+        if provider_model.context_window:
+            chat.profile = {**(chat.profile or {}), "max_input_tokens": provider_model.context_window}
+        return chat
     return ChatOpenAI(
         model=provider_model.model_id,
         base_url=base_url,
@@ -55,10 +78,7 @@ def build_chat_model(provider: Provider, provider_model: ProviderModel, api_key:
         # Con base_url propio ChatOpenAI desactiva el usage en streaming; sin él no hay
         # medidor de contexto ni coste.
         stream_usage=True,
-        profile={
-            "max_input_tokens": provider_model.context_window or DEFAULT_CONTEXT_WINDOW,
-            "tool_calling": True,
-        },
+        profile=profile,
     )
 
 

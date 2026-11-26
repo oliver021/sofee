@@ -36,6 +36,14 @@
   let nextKey = $derived(orientation === 'horizontal' ? 'ArrowRight' : 'ArrowDown');
   let previousKey = $derived(orientation === 'horizontal' ? 'ArrowLeft' : 'ArrowUp');
 
+  /** The button rendered for item `id`. A panel or menu opened from somewhere else — a keyboard
+   * shortcut, the command palette, a citation — still anchors to the toolbar button it belongs
+   * to, instead of falling back to a corner of the window. */
+  export function buttonFor(id: string): HTMLButtonElement | null {
+    const index = items.findIndex((item) => item.id === id);
+    return index >= 0 ? (buttonEls[index] ?? null) : null;
+  }
+
   function focusIndex(index: number): void {
     current = index;
     buttonEls[index]?.focus();
@@ -93,7 +101,7 @@
     {/each}
   </div>
   {#if children}
-    <div class="dock-extra">
+    <div class="dock-extra" data-floating-surface>
       {@render children()}
     </div>
   {/if}

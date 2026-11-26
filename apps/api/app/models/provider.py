@@ -28,6 +28,7 @@ class ProviderKind(str, enum.Enum):
     deepinfra = "deepinfra"
     nvidia_nim = "nvidia_nim"
     openai_compatible = "openai_compatible"
+    anthropic = "anthropic"
 
 
 def _kind_values(enum_cls: type[enum.Enum]) -> list[str]:

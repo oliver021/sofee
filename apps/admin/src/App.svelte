@@ -205,8 +205,9 @@
   }
 
   /* Eleven sections do not fit beside the brand and the account at narrow widths: the nav
-     moves to its own row instead of scrolling sideways. */
-  @media (max-width: 1180px) {
+     moves to its own row instead of scrolling sideways. They need about 1330 px in one row
+     (at 1280 px the last section, Auditoría, was cut off behind a scrollbar). */
+  @media (max-width: 1360px) {
     .topbar {
       flex-wrap: wrap;
       height: auto;
@@ -217,6 +218,11 @@
     .nav {
       order: 3;
       flex-basis: 100%;
+    }
+
+    /* The account keeps its place at the end of the first row, as on a wide window. */
+    .user {
+      margin-inline-start: auto;
     }
   }
 </style>

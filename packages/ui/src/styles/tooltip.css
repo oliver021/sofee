@@ -1,0 +1,56 @@
+/**
+ * The shared tooltip element that `use:tooltip` (src/actions/tooltip.ts) appends to <body>.
+ * Global rather than component-scoped because no component renders it. Elevation 3
+ * (design-system.md §8): `--p-surf-2`, hairline, the tighter menu shadow — which Overprint turns
+ * into its hard cast like every other shadow.
+ */
+.sofee-tooltip {
+  /* Undo the popover UA sheet (centred, inset 0, padded, scrollable): it is placed in JS. */
+  position: fixed;
+  inset: auto;
+  left: 0;
+  top: 0;
+  margin: 0;
+  overflow: visible;
+  /* Only matters where it cannot be lifted into the top layer. */
+  z-index: 1000;
+  display: none;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 2 * var(--space-2)));
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-menu);
+  border: 1px solid var(--p-line);
+  background: var(--p-surf-2);
+  color: var(--p-ink);
+  box-shadow: var(--p-shadow-menu);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.sofee-tooltip[data-open] {
+  display: block;
+  animation: sofee-tooltip-in var(--motion-menu-duration) var(--motion-menu-easing);
+}
+
+.sofee-tooltip[data-side='bottom'] {
+  transform-origin: center top;
+}
+.sofee-tooltip[data-side='top'] {
+  transform-origin: center bottom;
+}
+.sofee-tooltip[data-side='left'] {
+  transform-origin: right center;
+}
+.sofee-tooltip[data-side='right'] {
+  transform-origin: left center;
+}
+
+/* --motion-menu-duration collapses to ~1ms under prefers-reduced-motion and the Motion setting,
+   so this needs no override of its own. */
+@keyframes sofee-tooltip-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}

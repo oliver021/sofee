@@ -9,13 +9,15 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+import anthropic
 import httpx
 import openai
 from langchain_core.messages import HumanMessage
+from langchain_anthropic import ChatAnthropic
 from langchain_openai import ChatOpenAI
 
 from ..core.providers.registry import resolved_base_url
-from ..models.provider import Provider, ProviderModel
+from ..models.provider import Provider, ProviderKind, ProviderModel
 
 PROBE_TOOL_NAME = "sofee_ping"
 PROBE_TIMEOUT_SECONDS = 30.0
@@ -60,20 +62,32 @@ async def probe_tool_calling(
     started = time.monotonic()
     # Cliente httpx propio (no el interno de langchain-openai): una sola petición, con su tiempo límite.
     async with httpx.AsyncClient(timeout=PROBE_TIMEOUT_SECONDS) as http_client:
-        chat = ChatOpenAI(
-            model=provider_model.model_id,
-            base_url=base_url,
-            api_key=api_key,
-            default_headers=provider.default_headers or None,
-            http_async_client=http_client,
-            # Misma forma de petición que el agente (sin temperatura ni límite de tokens): un 400 por
-            # parámetros no soportados no debe confundirse con "no admite herramientas".
-            # Una prueba no reintenta: un fallo transitorio se reporta tal cual.
-            max_retries=0,
-        )
+        if provider.kind is ProviderKind.anthropic:
+            chat = ChatAnthropic(
+                model=provider_model.model_id,
+                base_url=base_url,
+                api_key=api_key,
+                default_headers=provider.default_headers or None,
+                # ChatAnthropic no acepta `http_async_client` (lo mandaría al API como parámetro).
+                timeout=PROBE_TIMEOUT_SECONDS,
+                max_tokens=1024,
+                max_retries=0,
+            )
+        else:
+            chat = ChatOpenAI(
+                model=provider_model.model_id,
+                base_url=base_url,
+                api_key=api_key,
+                default_headers=provider.default_headers or None,
+                http_async_client=http_client,
+                # Misma forma de petición que el agente (sin temperatura ni límite de tokens): un 400 por
+                # parámetros no soportados no debe confundirse con "no admite herramientas".
+                # Una prueba no reintenta: un fallo transitorio se reporta tal cual.
+                max_retries=0,
+            )
         try:
             reply = await chat.bind_tools([PROBE_TOOL]).ainvoke([HumanMessage(content=PROBE_PROMPT)])
-        except openai.BadRequestError:
+        except (openai.BadRequestError, anthropic.BadRequestError):
             return ProbeResult(REJECTED, "El provider rechazó la petición con herramientas (HTTP 400).", _elapsed(started))
         except Exception as exc:  # noqa: BLE001 - cualquier otro fallo es inconcluyente, no un "no"
             return ProbeResult(INCONCLUSIVE, _inconclusive_message(exc), _elapsed(started))
@@ -86,7 +100,7 @@ async def probe_tool_calling(
 
 
 def _inconclusive_message(exc: Exception) -> str:
-    if isinstance(exc, openai.APIStatusError):
+    if isinstance(exc, (openai.APIStatusError, anthropic.APIStatusError)):
         return f"El provider respondió con HTTP {exc.status_code}; la prueba no es concluyente."
     return f"No hubo respuesta utilizable del provider ({type(exc).__name__}); la prueba no es concluyente."
 

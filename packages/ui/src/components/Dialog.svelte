@@ -110,7 +110,15 @@
     <div class="dialog-header">
       <h2 id={headingId}>{titleText}</h2>
       {#if showClose}
-        <IconButton icon={IconClose} label={closeLabel} tooltip={closeLabel} onclick={close} />
+        <span class="dialog-close">
+          <IconButton
+            icon={IconClose}
+            label={closeLabel}
+            tooltip={closeLabel}
+            tooltipSide="left"
+            onclick={close}
+          />
+        </span>
       {/if}
     </div>
     {@render children()}
@@ -141,6 +149,12 @@
     box-shadow: var(--p-shadow-panel);
   }
 
+  /* Focus lands on the dialog itself only when nothing inside can hold it; the accent ring the
+     global :focus-visible rule drew around the whole card read as a selection. */
+  .dialog:focus-visible {
+    outline: none;
+  }
+
   .dialog.lg {
     width: min(960px, 100%);
     height: min(720px, 86vh);
@@ -153,10 +167,23 @@
 
   .dialog-header {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
     margin: 0 0 var(--space-4);
+  }
+
+  .dialog-close {
+    display: inline-flex;
+    flex: none;
+  }
+
+  /* On the small card the 44 px target would push the title down and sit 12 px further in than
+     the title's own margin: pull it out by the target's padding, so the glyph lines up with the
+     card's padding and the row stays as tall as the title. */
+  .dialog:not(.lg) .dialog-close {
+    margin-block: calc((var(--icon-size) - var(--target-min)) / 2);
+    margin-inline-end: calc((var(--icon-size) - var(--target-min)) / 2);
   }
 
   .dialog.lg .dialog-header {

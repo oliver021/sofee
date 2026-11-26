@@ -5,13 +5,18 @@
   never reads as a themed decoration.
 -->
 <script lang="ts">
+  import { tooltip as tooltipAction } from '../actions/tooltip.js';
+
   interface Props {
     percent: number;
     label: string;
     valueText: string;
+    /** Says what the bar measures on hover: on its own, a thin vertical fill under the rail
+     * reads as a scroll indicator. */
+    tooltip?: string;
   }
 
-  let { percent, label, valueText }: Props = $props();
+  let { percent, label, valueText, tooltip }: Props = $props();
 
   let clamped = $derived(Math.max(0, Math.min(100, percent)));
   let fillColor = $derived(
@@ -26,6 +31,7 @@
   aria-valuemin={0}
   aria-valuemax={100}
   aria-label="{label}: {valueText}"
+  use:tooltipAction={{ text: tooltip, side: 'left' }}
 >
   <div class="track">
     <div class="fill" style:height="{clamped}%" style:background-color={fillColor}></div>

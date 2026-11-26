@@ -46,12 +46,15 @@
   import {
     IconAttachments,
     IconChats,
+    IconChevronLeft,
     IconCompact,
     IconGlobe,
     IconKeyboard,
+    IconLogOut,
     IconMcp,
     IconMore,
     IconPalette,
+    IconPanelRight,
     IconPlus,
     IconProjects,
     IconSettings,
@@ -68,6 +71,7 @@
     type AgentViewContext,
   } from './lib/agent-view.js';
   import { formatClockTime, getLocale, setLocale, t, tWide } from './lib/i18n.svelte.js';
+  import { escapeAction } from './lib/escape.js';
   import { getPaletteId, listPalettes, setPaletteId } from './lib/palette.svelte.js';
   import AuthScreen from './AuthScreen.svelte';
   import { auth, type AuthStatus } from './lib/auth.svelte.js';
@@ -85,7 +89,12 @@
 
   let messageListRef: MessageList<ChatMessage> | null = $state(null);
   let composerRef: Composer | null = $state(null);
+  let headerToolbarRef: IconToolbar | null = $state(null);
+  let contextToolbarRef: IconToolbar | null = $state(null);
   let copiedMessageId: string | null = $state(null);
+  /** The context menu was opened from the narrow-window context button rather than the rail's
+   * More: it then lists the rail's panels too, and opens below its button. */
+  let contextMenuCompact = $state(false);
 
   const appVersion = __APP_VERSION__;
   const sourceUrl = 'https://github.com/oliver021/sofee';
@@ -277,7 +286,16 @@
   }
 
   async function selectThread(threadId: string): Promise<void> {
-    if (threadId === appState.activeThreadId) return;
+    // The row that has focus goes away with the list, so focus goes back to the button that
+    // opened it (ux-foundations.md §2.4) rather than being dropped on <body>. Not the composer:
+    // on a phone that would raise the keyboard over the chat that was just picked.
+    const trigger = appState.panelTriggerEl;
+    // The Chats list opens with focus on the current chat; picking it again just closes the list.
+    if (threadId === appState.activeThreadId) {
+      appState.closeMenusAndPanels();
+      trigger?.focus();
+      return;
+    }
     guardTemporaryLeave(async () => {
       const previousId = appState.activeThreadId;
       appState.scrollMemory.save(
@@ -286,9 +304,16 @@
       );
       appState.switchThread(threadId);
       void appState.loadRuns(threadId);
+      trigger?.focus();
       await tick();
       messageListRef?.restoreScrollMemory(appState.scrollMemory.restore(threadId));
     });
+  }
+
+  /** Chats and Projects from a shortcut or the command palette open exactly as from their header
+   * button: anchored under it, with focus returning to it. */
+  function toggleHeaderPanel(panel: 'chats' | 'projects'): void {
+    appState.openPanel(panel, headerToolbarRef?.buttonFor(panel) ?? null);
   }
 
   async function handleSend(): Promise<void> {
@@ -441,6 +466,11 @@
     void appState.loadStarters(appState.activeThread.mode, getLocale());
   });
 
+  $effect(() => {
+    if (auth.status !== 'signedIn') return;
+    void appState.loadMcpServers();
+  });
+
   function contextMarkLabel(kind: ContextMarkKind): string {
     return kind === 'compacted' ? t('agent.context.compacted') : t('agent.context.cleared');
   }
@@ -521,6 +551,8 @@
     },
   ]);
 
+  let connectedMcpCount = $derived(appState.mcpServers.filter((s) => s.connected).length);
+
   let contextItems = $derived<ToolbarItem[]>([
     {
       id: 'toolCalls',
@@ -543,11 +575,11 @@
       id: 'mcp',
       icon: IconMcp,
       label:
-        appState.mcpServers.filter((s) => s.connected).length > 0
-          ? t('toolbar.mcp.count', { count: appState.mcpServers.filter((s) => s.connected).length })
+        connectedMcpCount > 0
+          ? t('toolbar.mcp.count', { count: connectedMcpCount })
           : t('toolbar.mcp.label'),
       tooltip: t('toolbar.mcp.tooltip'),
-      badge: appState.mcpServers.filter((s) => s.connected).length,
+      badge: connectedMcpCount,
       active: appState.activePanel === 'mcp',
       ariaHasPopup: 'dialog',
       ariaExpanded: appState.activePanel === 'mcp',
@@ -572,10 +604,11 @@
       icon: IconMore,
       label: t('toolbar.more.label'),
       tooltip: t('toolbar.more.tooltip'),
-      active: appState.contextMoreMenuOpen,
+      active: appState.contextMoreMenuOpen && !contextMenuCompact,
       ariaHasPopup: 'menu',
-      ariaExpanded: appState.contextMoreMenuOpen,
+      ariaExpanded: appState.contextMoreMenuOpen && !contextMenuCompact,
       onActivate: (btn) => {
+        contextMenuCompact = false;
         appState.contextMoreMenuAnchor = btn;
         appState.contextMoreMenuOpen = !appState.contextMoreMenuOpen;
         appState.newMenuOpen = false;
@@ -583,6 +616,38 @@
       },
     },
   ]);
+
+  /** The narrow-window stand-in for the whole context rail (see .context-compact). */
+  let contextCompactItems = $derived<ToolbarItem[]>([
+    {
+      id: 'context',
+      icon: IconPanelRight,
+      label: t('toolbar.context.label'),
+      tooltip: t('toolbar.context.tooltip'),
+      active: appState.contextMoreMenuOpen && contextMenuCompact,
+      ariaHasPopup: 'menu',
+      ariaExpanded: appState.contextMoreMenuOpen && contextMenuCompact,
+      onActivate: (btn) => {
+        const closing = appState.contextMoreMenuOpen && contextMenuCompact;
+        contextMenuCompact = true;
+        appState.contextMoreMenuAnchor = btn;
+        appState.contextMoreMenuOpen = !closing;
+        appState.activePanel = null;
+        appState.newMenuOpen = false;
+        appState.moreMenuOpen = false;
+      },
+    },
+  ]);
+
+  function countLabel(count: number): string | undefined {
+    return count > 0 ? String(count) : undefined;
+  }
+
+  /** From the narrow-window context menu: opens (never toggles shut) one of the rail's panels,
+   * with focus returning to the context button. */
+  function openContextPanel(panel: 'toolCalls' | 'mcp' | 'attachments'): void {
+    if (appState.activePanel !== panel) appState.openPanel(panel, appState.contextMoreMenuAnchor);
+  }
 
   // --- Menus -------------------------------------------------------------------------------
 
@@ -615,6 +680,7 @@
         {
           id: 'back',
           label: t('menu.more.back'),
+          icon: IconChevronLeft,
           keepOpen: true,
           onActivate: () => (appState.moreMenuView = 'root'),
         },
@@ -645,6 +711,7 @@
         {
           id: 'back',
           label: t('menu.more.back'),
+          icon: IconChevronLeft,
           keepOpen: true,
           onActivate: () => (appState.moreMenuView = 'root'),
         },
@@ -672,6 +739,7 @@
         label: t('menu.more.language'),
         icon: IconGlobe,
         keepOpen: true,
+        submenu: true,
         onActivate: () => (appState.moreMenuView = 'language'),
       },
       {
@@ -679,6 +747,7 @@
         label: t('menu.more.palette'),
         icon: IconPalette,
         keepOpen: true,
+        submenu: true,
         onActivate: () => (appState.moreMenuView = 'palette'),
       },
       {
@@ -694,6 +763,7 @@
       {
         id: 'logout',
         label: t('menu.more.logout'),
+        icon: IconLogOut,
         onActivate: () => void handleLogout(),
       },
     ];
@@ -713,6 +783,42 @@
       destructive: true,
       onActivate: () => void appState.clearContext(appState.activeThreadId),
     },
+  ]);
+
+  /** The narrow-window context menu: the rail's three panels with their counts, then Compact
+   * (with the meter's reading, which the folded rail no longer shows) and Clear. */
+  let contextCompactMenuItems = $derived<MenuItemConfig[]>([
+    {
+      id: 'toolCalls',
+      label: t('panel.toolCalls.title'),
+      icon: IconToolCalls,
+      shortcut: countLabel(appState.toolCalls.length),
+      onActivate: () => openContextPanel('toolCalls'),
+    },
+    {
+      id: 'mcp',
+      label: t('panel.mcp.title'),
+      icon: IconMcp,
+      shortcut: countLabel(connectedMcpCount),
+      onActivate: () => openContextPanel('mcp'),
+    },
+    {
+      id: 'attachments',
+      label: t('panel.attachments.title'),
+      icon: IconAttachments,
+      shortcut: countLabel(appState.attachments.length),
+      onActivate: () => openContextPanel('attachments'),
+    },
+    ...contextMoreMenuItems.map((item) =>
+      item.id === 'compact'
+        ? {
+            ...item,
+            shortcut: t('toolbar.contextMeter.short', {
+              percent: Math.round(appState.contextPercent),
+            }),
+          }
+        : item,
+    ),
   ]);
 
   let commandPaletteCommands = $derived<MenuItemConfig[]>([
@@ -738,14 +844,13 @@
       id: 'cmd-toggle-chats',
       label: t('commandPalette.toggleChats'),
       icon: IconChats,
-      onActivate: () => (appState.activePanel = appState.activePanel === 'chats' ? null : 'chats'),
+      onActivate: () => toggleHeaderPanel('chats'),
     },
     {
       id: 'cmd-toggle-projects',
       label: t('commandPalette.toggleProjects'),
       icon: IconProjects,
-      onActivate: () =>
-        (appState.activePanel = appState.activePanel === 'projects' ? null : 'projects'),
+      onActivate: () => toggleHeaderPanel('projects'),
     },
     {
       id: 'cmd-settings',
@@ -801,7 +906,7 @@
     }
     if (mod && event.key.toLowerCase() === 'j') {
       event.preventDefault();
-      appState.activePanel = appState.activePanel === 'chats' ? null : 'chats';
+      toggleHeaderPanel('chats');
       return;
     }
     if (mod && event.key === ',') {
@@ -816,23 +921,28 @@
       return;
     }
     if (event.key === 'Escape') {
-      if (appState.commandPaletteOpen) {
-        appState.commandPaletteOpen = false;
-      } else if (appState.settingsOpen) {
-        appState.settingsOpen = false;
-      } else if (appState.shortcutsOpen) {
-        appState.shortcutsOpen = false;
-      } else if (appState.pendingTemporaryLeave) {
-        appState.pendingTemporaryLeave = null;
-      } else if (appState.activePanel) {
-        appState.activePanel = null;
-      } else if (appState.newMenuOpen || appState.moreMenuOpen || appState.contextMoreMenuOpen) {
+      // See escape.ts: an Escape a menu, panel or dialog already handled must not also stop
+      // the running answer.
+      const action = escapeAction({
+        handled: event.defaultPrevented,
+        commandPaletteOpen: appState.commandPaletteOpen,
+        settingsOpen: appState.settingsOpen,
+        shortcutsOpen: appState.shortcutsOpen,
+        leavePending: appState.pendingTemporaryLeave !== null,
+        panelOpen: appState.activePanel !== null,
+        menuOpen: appState.newMenuOpen || appState.moreMenuOpen || appState.contextMoreMenuOpen,
+        busy: appState.isActiveThreadBusy,
+      });
+      if (action === 'closeCommandPalette') appState.commandPaletteOpen = false;
+      else if (action === 'closeSettings') appState.settingsOpen = false;
+      else if (action === 'closeShortcuts') appState.shortcutsOpen = false;
+      else if (action === 'cancelLeave') appState.pendingTemporaryLeave = null;
+      else if (action === 'closePanel') appState.activePanel = null;
+      else if (action === 'closeMenus') {
         appState.newMenuOpen = false;
         appState.moreMenuOpen = false;
         appState.contextMoreMenuOpen = false;
-      } else if (appState.isActiveThreadBusy) {
-        appState.stopStreaming(appState.activeThreadId);
-      }
+      } else if (action === 'stop') appState.stopStreaming(appState.activeThreadId);
       return;
     }
     if (
@@ -907,6 +1017,7 @@
          a column, so the canvas is the full width of the window under it. -->
       <div class="header-dock">
         <IconToolbar
+          bind:this={headerToolbarRef}
           orientation="horizontal"
           label={t('toolbar.header.label')}
           items={headerItems}
@@ -919,6 +1030,7 @@
       {#if !isHome}
         <div class="context-dock">
           <IconToolbar
+            bind:this={contextToolbarRef}
             orientation="vertical"
             label={t('toolbar.context.label')}
             items={contextItems}
@@ -929,8 +1041,21 @@
               valueText={t('toolbar.contextMeter.value', {
                 percent: Math.round(appState.contextPercent),
               })}
+              tooltip={t('toolbar.contextMeter.tooltip', {
+                percent: Math.round(appState.contextPercent),
+              })}
             />
           </IconToolbar>
+        </div>
+        <!-- A phone has no width to spare for a 72 px rail down the whole conversation: there the
+             rail folds into one button in the header row, whose menu lists the same panels with
+             their counts, plus Compact and Clear with the meter's reading. -->
+        <div class="context-compact">
+          <IconToolbar
+            orientation="horizontal"
+            label={t('toolbar.context.label')}
+            items={contextCompactItems}
+          />
         </div>
       {/if}
 
@@ -1088,11 +1213,14 @@
     align="left"
     onClose={() => (appState.moreMenuOpen = false)}
   />
+  <!-- Beside the rail's More, so it does not drop over the context meter below it; below the
+       folded context button on a narrow window. -->
   <Menu
-    items={contextMoreMenuItems}
-    label={t('toolbar.more.label')}
+    items={contextMenuCompact ? contextCompactMenuItems : contextMoreMenuItems}
+    label={contextMenuCompact ? t('toolbar.context.label') : t('toolbar.more.label')}
     open={appState.contextMoreMenuOpen}
     anchor={appState.contextMoreMenuAnchor}
+    side={contextMenuCompact ? 'bottom' : 'left'}
     align="right"
     onClose={() => (appState.contextMoreMenuOpen = false)}
   />
@@ -1102,6 +1230,7 @@
     titleText={t('panel.chats.title')}
     closeLabel={t('panel.close')}
     triggerEl={appState.panelTriggerEl}
+    anchorEl={headerToolbarRef?.buttonFor('chats') ?? null}
     onClose={() => closePanel('chats')}
   >
     <div class="panel-list">
@@ -1110,6 +1239,7 @@
           type="button"
           class="panel-row"
           class:current={thread.id === appState.activeThreadId}
+          aria-current={thread.id === appState.activeThreadId ? 'true' : undefined}
           onclick={() => selectThread(thread.id)}
         >
           <span class="panel-row-title">{threadTitle(thread)}</span>
@@ -1126,6 +1256,7 @@
     titleText={t('panel.projects.title')}
     closeLabel={t('panel.close')}
     triggerEl={appState.panelTriggerEl}
+    anchorEl={headerToolbarRef?.buttonFor('projects') ?? null}
     onClose={() => closePanel('projects')}
   >
     <div class="panel-list">
@@ -1145,6 +1276,7 @@
     titleText={t('panel.toolCalls.title')}
     closeLabel={t('panel.close')}
     triggerEl={appState.panelTriggerEl}
+    anchorEl={contextToolbarRef?.buttonFor('toolCalls') ?? null}
     onClose={() => closePanel('toolCalls')}
   >
     {#if toolRuns.length === 0}
@@ -1159,6 +1291,7 @@
     titleText={t('panel.mcp.title')}
     closeLabel={t('panel.close')}
     triggerEl={appState.panelTriggerEl}
+    anchorEl={contextToolbarRef?.buttonFor('mcp') ?? null}
     onClose={() => closePanel('mcp')}
   >
     <div class="panel-list">
@@ -1178,6 +1311,7 @@
     titleText={t('panel.attachments.title')}
     closeLabel={t('panel.close')}
     triggerEl={appState.panelTriggerEl}
+    anchorEl={contextToolbarRef?.buttonFor('attachments') ?? null}
     onClose={() => closePanel('attachments')}
   >
     {#if focusedView}
@@ -1332,7 +1466,8 @@
   }
 
   .header-dock,
-  .context-dock {
+  .context-dock,
+  .context-compact {
     position: absolute;
     top: var(--space-4);
     z-index: 5;
@@ -1342,24 +1477,29 @@
     left: var(--space-4);
   }
 
-  .context-dock {
+  .context-dock,
+  .context-compact {
     right: var(--space-4);
   }
 
+  .context-compact {
+    display: none;
+  }
+
+  /* A phone: the rail folds into one button in the header row (above the canvas's top inset),
+     so the conversation gets the full width instead of losing a 72 px gutter down its whole
+     length to a rail that only occupies its top corner. */
   @media (max-width: 640px) {
     .canvas {
       padding-inline: var(--space-2);
     }
 
-    /* The context toolbar floats over the right edge: once a conversation shows it, keep the
-       text clear of it instead of letting the toolbar cover the end of every line. */
-    .canvas:has(.context-dock) {
-      padding-inline-end: var(--toolbar-gutter);
+    .context-dock {
+      display: none;
     }
 
-    /* The composer sits below the toolbar, so it keeps the full width. */
-    .canvas:has(.context-dock) .composer-dock {
-      margin-inline-end: calc(var(--space-2) - var(--toolbar-gutter));
+    .context-compact {
+      display: block;
     }
   }
 

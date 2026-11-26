@@ -21,6 +21,8 @@ from .api.routes import (
     conversations,
     integrations_admin,
     kb_admin,
+    mcp,
+    mcp_admin,
     me,
     providers,
     providers_admin,
@@ -133,6 +135,8 @@ def create_app(
     app.include_router(storage.router, prefix="/api/v1")
     app.include_router(kb_admin.router, prefix="/api/v1")
     app.include_router(integrations_admin.router, prefix="/api/v1")
+    app.include_router(mcp_admin.router, prefix="/api/v1")
+    app.include_router(mcp.router, prefix="/api/v1")
     app.include_router(agent_admin.router, prefix="/api/v1")
     app.include_router(runs_admin.router, prefix="/api/v1")
 

@@ -28,3 +28,7 @@ export { default as IconExternalLink } from './IconExternalLink.svelte';
 export { default as IconCompact } from './IconCompact.svelte';
 export { default as IconTrash } from './IconTrash.svelte';
 export { default as IconDownload } from './IconDownload.svelte';
+export { default as IconChevronLeft } from './IconChevronLeft.svelte';
+export { default as IconChevronRight } from './IconChevronRight.svelte';
+export { default as IconPanelRight } from './IconPanelRight.svelte';
+export { default as IconLogOut } from './IconLogOut.svelte';

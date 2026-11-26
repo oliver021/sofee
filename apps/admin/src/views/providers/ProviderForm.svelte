@@ -152,6 +152,7 @@
           <option value="deepinfra">deepinfra</option>
           <option value="nvidia_nim">nvidia_nim</option>
           <option value="openai_compatible">openai_compatible</option>
+          <option value="anthropic">anthropic (API nativa de Claude)</option>
         </select>
       </label>
     {/if}
@@ -164,7 +165,7 @@
         class="input"
         type="url"
         bind:value={baseUrl}
-        placeholder="https://api.example.com/v1"
+        placeholder={kind === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.example.com/v1'}
         required={kind === 'openai_compatible'}
       />
     </label>

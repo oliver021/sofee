@@ -55,6 +55,7 @@ import {
   type RunWithEvents,
 } from './run-client.js';
 import {
+  fetchMcpServers,
   fetchStarters,
   listAgentFiles,
   putFeedback,
@@ -195,7 +196,7 @@ export class AppState {
   drafts = $state<Record<string, string>>({});
 
   #mockToolCalls = $state<ToolCallRecord[]>([]);
-  mcpServers = $state<McpServerRecord[]>([{ id: 'mcp-docs', name: 'docs-index', connected: true }]);
+  mcpServers = $state<McpServerRecord[]>([]);
   attachments = $state<AttachmentRecord[]>([]);
   isDropTargetActive = $state(false);
 
@@ -1092,6 +1093,16 @@ export class AppState {
       this.starters[key] = rows.map((row) => row.text);
     } catch {
       // The client's own starting questions stand in.
+    }
+  }
+
+  /** Loads the MCP servers for the panel. The mock assistant has none; a failure leaves the list empty. */
+  async loadMcpServers(): Promise<void> {
+    if (isMockAssistant) return;
+    try {
+      this.mcpServers = await fetchMcpServers();
+    } catch {
+      this.mcpServers = [];
     }
   }
 

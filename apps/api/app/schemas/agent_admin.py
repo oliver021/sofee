@@ -56,6 +56,8 @@ class ProfileConfig(BaseModel):
     plan_review: bool
     subagents: list[SubagentConfig] = Field(max_length=5)
     limits: LimitsConfig
+    # Nombres de servidores MCP activos (ver app/services/mcp.py). Un nombre desconocido se ignora.
+    mcp_servers: list[str] = Field(default_factory=list, max_length=10)
 
     @model_validator(mode="after")
     def _coherent(self) -> "ProfileConfig":

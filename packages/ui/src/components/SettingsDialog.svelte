@@ -10,6 +10,7 @@
   import Dialog from './Dialog.svelte';
   import { scrollbars } from '../actions/scrollbars.js';
   import { shortcutRows } from '../shortcuts.js';
+  import { initialsOf } from '../initials.js';
   import type { SettingsPalette, SettingsSection, SettingsUser } from '../types.js';
 
   interface Props {
@@ -123,11 +124,7 @@
     return () => query.removeEventListener('change', onChange);
   });
 
-  let initials = $derived.by(() => {
-    const name = user?.displayName.trim() || user?.email || '';
-    const parts = name.split(/\s+/).filter(Boolean);
-    return `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}`;
-  });
+  let initials = $derived(initialsOf(user?.displayName.trim() || user?.email || ''));
 
   function onNavKeydown(event: KeyboardEvent): void {
     const tabs = Array.from(

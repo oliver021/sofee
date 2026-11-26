@@ -20,6 +20,7 @@ from decimal import Decimal
 from typing import Any
 
 import httpx
+import anthropic
 import openai
 from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langgraph.errors import GraphRecursionError
@@ -33,6 +34,7 @@ from ..models.agent import AgentRun, AgentRunEvent
 from ..models.thread import Message, Thread
 from ..services.audit import write_audit
 from ..services.integrations import TAVILY, is_configured
+from ..services.mcp import load_mcp_tools
 from .backends import make_backend
 from .context import SofeeContext
 from .events import TERMINAL_EVENTS, RunEventMapper, SofeeEvent
@@ -248,6 +250,7 @@ class RunExecutor:
             profile = await load_profile(db, state.mode)
             resolved = await self.model_resolver(db, state.catalog_slug)
             web_search_ready = await is_configured(db, TAVILY)
+            mcp_tools = await load_mcp_tools(db, list(profile.config.get("mcp_servers") or []))
             model_input = None
             if state.resume is None:
                 continue_text = (
@@ -280,6 +283,7 @@ class RunExecutor:
             make_backend(),
             storage.checkpointer,
             storage.store,
+            mcp_tools=mcp_tools,
         )
         handler = UsageMetadataCallbackHandler()
         state.usage = handler
@@ -750,9 +754,9 @@ def _classify(exc: BaseException) -> tuple[str, str, bool]:
         return "timeout", "The run reached its step limit", False
     if isinstance(exc, TimeoutError):
         return "timeout", "The run exceeded its time limit", True
-    if isinstance(exc, openai.RateLimitError):
+    if isinstance(exc, (openai.RateLimitError, anthropic.RateLimitError)):
         return "rate_limited", "The provider rate-limited the request", True
-    if isinstance(exc, (openai.APIError, httpx.HTTPError)):
+    if isinstance(exc, (openai.APIError, anthropic.APIError, httpx.HTTPError)):
         return "provider_error", "The provider request failed", True
     return "internal", "Unexpected error in the agent", False
 

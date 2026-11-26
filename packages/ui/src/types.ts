@@ -61,6 +61,8 @@ export interface MenuItemConfig {
   /** Set on a drill-down item (e.g. "Language" opening a submenu view in place) so activating
    * it swaps the menu's item list instead of closing the menu. */
   keepOpen?: boolean;
+  /** Marks a drill-down item: it shows a chevron, and the menu's Back lands on it again. */
+  submenu?: boolean;
   onActivate: () => void;
 }
 

@@ -8,6 +8,8 @@
   import type { Translate } from '@sofee/core';
   import type { ComposerMode } from '@sofee/core';
   import { IconAttachments, IconChevronDown, IconMic, IconSend, IconStop } from '@sofee/icons';
+  import { tooltip } from '../actions/tooltip.js';
+  import { composerHeight } from '../composer-height.js';
 
   interface Props {
     value: string;
@@ -62,17 +64,34 @@
     if (next) onModeChange(next);
   }
 
-  // Takes `_currentValue` only so the caller has an actual dependency to read — a draft
-  // restored from outside the textarea (switching threads) needs to trigger a re-measure too;
-  // the measurement itself reads the DOM, not this parameter.
-  function autoGrow(_currentValue: string): void {
+  // Takes the value so the caller has an actual dependency to read — a draft restored from
+  // outside the textarea (switching threads) needs to trigger a re-measure too. The height is
+  // measured from the DOM; the value only decides whether there is anything to measure.
+  function autoGrow(currentValue: string): void {
     if (!textareaEl) return;
     textareaEl.style.height = 'auto';
-    textareaEl.style.height = `${textareaEl.scrollHeight}px`;
+    textareaEl.style.height = composerHeight(currentValue, textareaEl.scrollHeight);
   }
 
   $effect(() => {
     autoGrow(value);
+  });
+
+  // The height also depends on the width: a draft measured on a narrow window kept its tall
+  // height after the window widened (and a long one overflowed behind a scrollbar after it
+  // narrowed), because nothing measured it again until the next keystroke. The textarea only
+  // changes width with the window (including the mic button giving way below 480 px).
+  $effect(() => {
+    const element = textareaEl;
+    if (!element) return;
+    let width = element.clientWidth;
+    function onResize(): void {
+      if (!element || element.clientWidth === width) return;
+      width = element.clientWidth;
+      autoGrow(element.value);
+    }
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   });
 
   function trySend(): void {
@@ -142,7 +161,7 @@
         type="button"
         class="mode-orb"
         aria-label={t('composer.mode.current', { mode: modeLabel })}
-        title={t('composer.mode.cycle')}
+        use:tooltip={{ text: t('composer.mode.cycle'), side: 'top' }}
         onclick={cycleMode}
       >
         <span class="orb-visual" aria-hidden="true"></span>
@@ -164,7 +183,7 @@
             type="button"
             class="round-btn"
             aria-label={t('composer.attach')}
-            title={t('composer.attach')}
+            use:tooltip={{ text: t('composer.attach'), side: 'top' }}
             onclick={onAttach}
           >
             <IconAttachments size={18} />
@@ -174,7 +193,7 @@
           type="button"
           class="round-btn mic-btn"
           aria-label={t('composer.dictate')}
-          title={t('composer.dictate')}
+          use:tooltip={{ text: t('composer.dictate'), side: 'top' }}
         >
           <IconMic size={18} />
         </button>
@@ -190,13 +209,17 @@
             : isStreaming
               ? t('composer.stop')
               : t('composer.send')}
-          title={waiting && waitingLabel
-            ? waitingLabel
-            : isStreaming
-              ? t('composer.stop')
-              : canSend
-                ? t('composer.send')
-                : t('composer.empty')}
+          use:tooltip={{
+            text:
+              waiting && waitingLabel
+                ? waitingLabel
+                : isStreaming
+                  ? t('composer.stop')
+                  : canSend
+                    ? t('composer.send')
+                    : t('composer.empty'),
+            side: 'top',
+          }}
           onclick={isStreaming ? onStop : trySend}
         >
           {#if isStreaming && !waiting}
@@ -387,8 +410,18 @@
     overflow-y: auto;
   }
 
+  /* One line, ellipsised: a placeholder that wraps makes the empty composer look like a draft
+     (or, at its one-row height, shows a scrollbar). The ellipsis is set on the textarea itself;
+     the placeholder only takes the no-wrap. */
+  .composer-input {
+    text-overflow: ellipsis;
+  }
+
   .composer-input::placeholder {
     color: var(--p-mut);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .composer-input:focus {
@@ -416,9 +449,12 @@
     cursor: pointer;
   }
 
-  .round-btn:hover {
-    color: var(--p-ink);
-    background: color-mix(in oklab, var(--p-ink) 8%, transparent);
+  /* Not on touch: a tapped button would keep the highlight until the next tap elsewhere. */
+  @media (hover: hover) {
+    .round-btn:hover {
+      color: var(--p-ink);
+      background: color-mix(in oklab, var(--p-ink) 8%, transparent);
+    }
   }
 
   .round-btn:focus-visible {

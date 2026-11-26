@@ -38,7 +38,7 @@ const en = {
   },
   toolbar: {
     header: { label: 'Navigation' },
-    context: { label: 'Context' },
+    context: { label: 'Context', tooltip: 'Tool calls, MCP, attachments and context' },
     new: { label: 'New', tooltip: 'Start something new' },
     chats: { label: 'Chats', tooltip: 'Conversation history' },
     projects: { label: 'Projects', tooltip: 'Your projects' },
@@ -61,6 +61,8 @@ const en = {
     contextMeter: {
       label: 'Context used',
       value: '{percent} percent of context used',
+      short: '{percent}%',
+      tooltip: 'Context used · {percent}%',
       warning: 'Context is getting full',
       critical: 'Context is almost full',
     },

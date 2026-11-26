@@ -1,3 +1,4 @@
+from .anthropic import AnthropicAdapter
 from .base import (
     ChatChunk,
     ChatMessage,
@@ -12,6 +13,7 @@ from .openai import OpenAICompatibleAdapter
 from .registry import DEFAULT_BASE_URLS, REGISTRY, build_adapter, resolved_base_url
 
 __all__ = [
+    "AnthropicAdapter",
     "ChatChunk",
     "ChatMessage",
     "ChatRequest",

@@ -3,7 +3,7 @@
  * questions, the files a thread's agent wrote under /notes/, and the thumbs rating. Mutations go
  * through `api()`, so CSRF and the 401 handling match every other route.
  */
-import type { ComposerMode } from '@sofee/core';
+import type { ComposerMode, McpServerRecord } from '@sofee/core';
 import { api } from './api.js';
 
 export interface StarterRow {
@@ -30,6 +30,11 @@ function encode(id: string): string {
 export function fetchStarters(mode: ComposerMode, locale: string): Promise<StarterRow[]> {
   const query = `mode=${encodeURIComponent(mode)}&locale=${encodeURIComponent(locale)}`;
   return api<StarterRow[]>(`/starters?${query}`);
+}
+
+/** The MCP servers the admin registered, without URLs or headers. */
+export function fetchMcpServers(): Promise<McpServerRecord[]> {
+  return api<McpServerRecord[]>('/mcp/servers');
 }
 
 export function listAgentFiles(threadId: string): Promise<AgentFileRow[]> {

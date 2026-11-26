@@ -1,4 +1,5 @@
 from ...models.provider import ProviderKind
+from .anthropic import AnthropicAdapter
 from .base import ProviderAdapter, ProviderError
 from .openai import OpenAICompatibleAdapter
 
@@ -7,13 +8,15 @@ DEFAULT_BASE_URLS: dict[ProviderKind, str | None] = {
     ProviderKind.deepinfra: "https://api.deepinfra.com/v1/openai",
     ProviderKind.nvidia_nim: "https://integrate.api.nvidia.com/v1",
     ProviderKind.openai_compatible: None,
+    ProviderKind.anthropic: "https://api.anthropic.com",
 }
 
-REGISTRY: dict[ProviderKind, type[OpenAICompatibleAdapter]] = {
+REGISTRY: dict[ProviderKind, type[OpenAICompatibleAdapter] | type[AnthropicAdapter]] = {
     ProviderKind.vercel_gateway: OpenAICompatibleAdapter,
     ProviderKind.deepinfra: OpenAICompatibleAdapter,
     ProviderKind.nvidia_nim: OpenAICompatibleAdapter,
     ProviderKind.openai_compatible: OpenAICompatibleAdapter,
+    ProviderKind.anthropic: AnthropicAdapter,
 }
 
 

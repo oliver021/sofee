@@ -1,6 +1,6 @@
 export type UserRole = 'admin' | 'regular';
 
-export type ProviderKind = 'vercel_gateway' | 'deepinfra' | 'nvidia_nim' | 'openai_compatible';
+export type ProviderKind = 'vercel_gateway' | 'deepinfra' | 'nvidia_nim' | 'openai_compatible' | 'anthropic';
 
 export interface User {
   id: string;

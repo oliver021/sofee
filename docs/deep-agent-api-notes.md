@@ -340,3 +340,53 @@ Comprobado en `langchain` 1.4.7 (`.venv`, `langchain/agents/middleware/types.py`
   emite por `stream_mode="messages"` como si fuera la respuesta. Para una llamada interna, usa
   `request.model.with_config(tags=[TAG_NOSTREAM])` (`langgraph.constants.TAG_NOSTREAM == "nostream"`,
   comprobado en `langgraph/constants.py`). Los tokens siguen contando en el uso del run.
+
+## MCP: `langchain-mcp-adapters` 0.3.2 (app/services/mcp.py)
+
+Leído en `apps/api/.venv/lib/python3.12/site-packages/langchain_mcp_adapters/` (no de memoria).
+Versión fijada en `pyproject.toml` como `>=0.3.2,<0.4`.
+
+- `from langchain_mcp_adapters.client import MultiServerMCPClient`.
+  `MultiServerMCPClient(connections: dict[str, Connection] | None = None, *, callbacks=None,
+  tool_interceptors=None, tool_name_prefix: bool = False, handle_tool_errors: bool = True)`.
+- Conexión HTTP remota: `{"transport": "streamable_http", "url": str, "headers": dict | None,
+  "timeout": float | timedelta, ...}` (`StreamableHttpConnection`, `sessions.py`). Sin `stdio`.
+- `await client.get_tools(server_name: str | None = None) -> list[BaseTool]`. Con `server_name`
+  carga solo ese servidor; sin él usa `asyncio.gather` y un fallo de un servidor aborta todos,
+  por eso el servicio llama de uno en uno.
+- Prefijo: con `tool_name_prefix=True` cada tool se llama `f"{server_name}_{tool.name}"`
+  (`tools.py`, `load_mcp_tools`). Se usa siempre; un servidor `web` con tool `search` daría
+  `web_search`, que choca con la herramienta propia, por eso `build_agent` descarta las MCP repetidas.
+- Sesiones por llamada: `get_tools` abre y cierra su propia sesión. `MultiServerMCPClient` no es
+  un context manager (`__aenter__` lanza `NotImplementedError`), así que no hay nada que cerrar.
+- `client.session(server_name)` existe, pero el servicio no lo usa.
+- Errores: un servidor caído lanza excepción;
+  el servicio la captura por servidor y loguea solo el nombre del tipo.
+
+## Anthropic nativo: `langchain-anthropic` 1.7.7 y `anthropic` 2.3.0 (app/agent/models.py)
+
+Leído en `apps/api/.venv/lib/python3.12/site-packages/langchain_anthropic/` y `anthropic/`. Versión
+fijada en `pyproject.toml` como `>=1.7.7,<2` (instalada: 1.7.7); `anthropic` también directa, `>=2.3,<3`, porque
+executor.py y probe.py importan sus excepciones. No se pasa `profile=` a `ChatAnthropic` (un dict
+sustituye el perfil integrado: ventana de 1M, `mid_conversation_*`); solo se ajusta `max_input_tokens`
+si el admin fijó `context_window`.
+
+- `from langchain_anthropic import ChatAnthropic` (modelo pydantic). Campos usados, con su alias:
+  `model` (alias `model_name`), `api_key` (alias de `anthropic_api_key`, `SecretStr`), `base_url`
+  (alias de `anthropic_api_url`, por defecto `https://api.anthropic.com`), `default_headers`,
+  `max_tokens` (alias `max_tokens_to_sample`; por defecto 128000 con estos modelos, el agente
+  fija 16000), `stream_usage=True` (ya es el valor por defecto), `max_retries=2`, `profile`,
+  `timeout` (alias de `default_request_timeout`), `thinking: dict | None`, `temperature`.
+- **No acepta `http_async_client`** (a diferencia de `ChatOpenAI`): un kwarg desconocido se mueve a
+  `model_kwargs` con un warning y se enviaría al API como parámetro. Para acotar el tiempo de una
+  prueba usa `timeout=`.
+- No se pasan `temperature`, `top_p` ni `thinking`: Sonnet 5.5 / Opus 5.5 / Haiku 5.5 razonan en
+  modo adaptativo por defecto y rechazan con 400 `budget_tokens` y los valores de muestreo no
+  estándar.
+- El cliente `anthropic` 2.x no usa el `httpx` que intercepta `respx`: un test con `respx.mock`
+  llega a la red real. Los tests del modelo de chat sustituyen la clase por un modelo falso
+  (`tests/agent_fakes.py`); los del adaptador de modelos (`GET /v1/models`, cabecera `x-api-key`)
+  usan `respx` porque ese adaptador usa `httpx` directamente.
+- Errores: `anthropic.RateLimitError`, `anthropic.APIError`, `anthropic.BadRequestError`,
+  `anthropic.APIStatusError` (distintos de los de `openai`); `_classify` y la prueba de herramientas
+  los tratan igual que los de `openai`.

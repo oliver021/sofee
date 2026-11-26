@@ -78,6 +78,13 @@ bottom, plus a context meter on its own surface directly below them:
 | **Attachments** | Right overlay panel | Count of files in this thread  |
 | **More**        | Dropdown menu       | Compact context, Clear context |
 
+On a phone-width window (640 px and below) the cluster folds into one button at the
+right end of the header row. Its menu lists the same three panels with their counts,
+then Compact (with the meter's reading) and Clear. A 72 px rail down the whole
+conversation cost a quarter of the reading width there, for a cluster that only
+occupies the top corner; in the header row it costs none, and appearing on send moves
+nothing.
+
 The **context meter** is a thin vertical fill below the context cluster showing
 how much of the window is consumed. It is not decoration: Compact and
 Clear act on exactly what it measures, so the control and its readout sit
@@ -106,15 +113,18 @@ Two shapes, chosen by what the content is:
 | Trigger                               | Shape                                   | Size                                      |
 | ------------------------------------- | --------------------------------------- | ----------------------------------------- |
 | Header: Chats, Projects               | **Anchored dropdown**, under the button | 400 px wide, capped at `min(56vh, 520px)` |
-| Context: tool calls, MCP, attachments | **Centred card**, pushed right          | 360 px wide, height by content            |
+| Context: tool calls, MCP, attachments | **Docked card**, beside its rail button | 360 px wide, height by content            |
 
 A list of recent chats is something you glance at and dismiss. Giving it a
 floor-to-ceiling sheet makes it read as a mode you have entered rather than a
 menu you have opened, so the header's two list buttons open a bounded dropdown
 instead — big enough for a real page of titles, small enough that the canvas
 stays visible around it. The context overlays are not capped — their content is
-inspected rather than picked from, so they take the height they need — but they sit
-centred against the right edge rather than stretched floor to ceiling.
+inspected rather than picked from, so they take the height they need — but they are
+not stretched floor to ceiling either: each one docks beside the rail button that
+opened it, top-aligned with that button and a gap away from the rail, and shifts up
+only when its content would run past the bottom of the window. (They used to sit
+centred on the window, a couple of hundred pixels below the icon that opened them.)
 
 Neither shape resizes the conversation column.
 

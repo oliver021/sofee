@@ -39,7 +39,7 @@ const es: Messages = {
   },
   toolbar: {
     header: { label: 'Navegación' },
-    context: { label: 'Contexto' },
+    context: { label: 'Contexto', tooltip: 'Herramientas, MCP, adjuntos y contexto' },
     new: { label: 'Nuevo', tooltip: 'Empezar algo nuevo' },
     chats: { label: 'Chats', tooltip: 'Historial de conversaciones' },
     projects: { label: 'Proyectos', tooltip: 'Tus proyectos' },
@@ -68,6 +68,8 @@ const es: Messages = {
     contextMeter: {
       label: 'Contexto usado',
       value: '{percent} por ciento del contexto usado',
+      short: '{percent} %',
+      tooltip: 'Contexto usado · {percent} %',
       warning: 'El contexto se está llenando',
       critical: 'El contexto está casi lleno',
     },

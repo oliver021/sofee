@@ -106,14 +106,25 @@
     text-underline-offset: 2px;
   }
 
+  /* A team document's title is a button, a web source's a link: both take one line. The 44 px
+     target (ux-foundations.md §8) comes from the invisible ::after instead of min-height, which
+     made a team document's entry 22 px taller than a web one and pushed its host line away from
+     its title. */
   .as-button {
+    position: relative;
     align-self: flex-start;
-    min-height: var(--target-min);
     padding: 0;
     border: none;
     background: none;
     font: inherit;
     cursor: pointer;
+  }
+
+  .as-button::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block: calc((100% - var(--target-min)) / 2);
   }
 
   span.title {

@@ -3,10 +3,15 @@
   toolbar and menu trigger is built from. 44x44 minimum target regardless of the 20px icon;
   rest/hover/active/focus states and the badge all come from tokens, never a literal colour.
   Both `label` (aria-label) and `tooltip` are required and translated — "Both.", per the spec.
+
+  The tooltip is `use:tooltip` (../actions/tooltip.ts): placed in the top layer and kept on
+  screen, so no toolbar, panel or viewport edge can clip it.
 -->
 <script lang="ts">
   import type { Component } from 'svelte';
   import Badge from './Badge.svelte';
+  import { tooltip as tooltipAction } from '../actions/tooltip.js';
+  import type { FloatingSide } from '../floating.js';
 
   interface Props {
     icon: Component<{ size?: number }>;
@@ -16,7 +21,7 @@
     active?: boolean;
     disabled?: boolean;
     tabindex?: number;
-    tooltipSide?: 'top' | 'bottom' | 'left' | 'right';
+    tooltipSide?: FloatingSide;
     ariaHasPopup?: 'menu' | 'dialog' | 'listbox' | 'true';
     ariaExpanded?: boolean;
     ariaPressed?: boolean;
@@ -53,38 +58,37 @@
   });
 </script>
 
-<span class="host">
-  <button
-    bind:this={buttonEl}
-    type="button"
-    class="icon-button"
-    class:active
-    aria-label={label}
-    aria-haspopup={ariaHasPopup}
-    aria-expanded={ariaHasPopup ? ariaExpanded : undefined}
-    aria-pressed={ariaPressed}
-    {disabled}
-    {tabindex}
-    {onclick}
-    {onkeydown}
-  >
-    <Icon size={20} />
-    {#if badge !== undefined}
-      <Badge count={badge} />
-    {/if}
-  </button>
-  <span class="tooltip" data-side={tooltipSide} role="tooltip">{tooltip}</span>
-</span>
+<!-- A trigger that has opened its menu/popup keeps its tooltip closed while that stays open. -->
+<button
+  bind:this={buttonEl}
+  type="button"
+  class="icon-button"
+  class:active
+  aria-label={label}
+  aria-haspopup={ariaHasPopup}
+  aria-expanded={ariaHasPopup ? ariaExpanded : undefined}
+  aria-pressed={ariaPressed}
+  {disabled}
+  {tabindex}
+  {onclick}
+  {onkeydown}
+  use:tooltipAction={{
+    text: tooltip,
+    side: tooltipSide,
+    disabled: ariaHasPopup !== undefined && ariaExpanded === true,
+  }}
+>
+  <Icon size={20} />
+  {#if badge !== undefined}
+    <Badge count={badge} />
+  {/if}
+</button>
 
 <style>
-  .host {
-    position: relative;
-    display: inline-flex;
-  }
-
   .icon-button {
     position: relative;
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
     width: var(--target-min);
@@ -101,10 +105,15 @@
       border-color var(--motion-menu-duration) var(--motion-menu-easing);
   }
 
-  .icon-button:hover:not(:disabled) {
-    color: var(--p-ink);
-    background: color-mix(in oklab, var(--p-ink) 8%, transparent);
-    border-color: var(--p-line);
+  /* Hover only where there is a real hover. A touch browser applies :hover to the last tapped
+     element and keeps it there, so a toolbar button stayed highlighted after the panel it
+     opened had closed. */
+  @media (hover: hover) {
+    .icon-button:hover:not(:disabled) {
+      color: var(--p-ink);
+      background: color-mix(in oklab, var(--p-ink) 8%, transparent);
+      border-color: var(--p-line);
+    }
   }
 
   .icon-button.active {
@@ -122,66 +131,4 @@
     opacity: 0.45;
     cursor: not-allowed;
   }
-
-  .tooltip {
-    pointer-events: none;
-    position: absolute;
-    z-index: 3;
-    white-space: nowrap;
-    padding: var(--space-1) var(--space-3);
-    border-radius: var(--radius-menu);
-    background: var(--p-surf-2);
-    color: var(--p-ink);
-    font-size: 12px;
-    border: 1px solid var(--p-line);
-    box-shadow: var(--p-shadow-menu);
-    opacity: 0;
-    transform: scale(0.96);
-    transition:
-      opacity var(--motion-menu-duration) var(--motion-menu-easing),
-      transform var(--motion-menu-duration) var(--motion-menu-easing);
-  }
-
-  /* Keyboard focus only (:focus-visible), not :focus-within: a mouse click or a focus restore
-     after a menu/dialog closes leaves the button focused, which kept the tooltip stuck open. */
-  .host:hover .tooltip,
-  .host:has(.icon-button:focus-visible) .tooltip {
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  /* A trigger that has opened its menu/popup hides its own tooltip while that stays open. */
-  .host:has(.icon-button[aria-expanded='true']) .tooltip {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-
-  .tooltip[data-side='right'] {
-    left: calc(100% + var(--space-2));
-    top: 50%;
-    transform-origin: left center;
-    translate: 0 -50%;
-  }
-  .tooltip[data-side='left'] {
-    right: calc(100% + var(--space-2));
-    top: 50%;
-    transform-origin: right center;
-    translate: 0 -50%;
-  }
-  .tooltip[data-side='top'] {
-    bottom: calc(100% + var(--space-2));
-    left: 50%;
-    transform-origin: center bottom;
-    translate: -50% 0;
-  }
-  .tooltip[data-side='bottom'] {
-    top: calc(100% + var(--space-2));
-    left: 50%;
-    transform-origin: center top;
-    translate: -50% 0;
-  }
-
-  /* prefers-reduced-motion is handled once, centrally, by collapsing --motion-*-duration to
-     ~1ms (see packages/tokens/src/css-base.ts) rather than overriding transform/translate here,
-     which would otherwise fight the positional `translate` used above for centering. */
 </style>

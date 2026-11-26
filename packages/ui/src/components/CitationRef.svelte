@@ -3,11 +3,16 @@
   source; clicking opens it: a new tab for a web URL, or the Attachments panel for a team document
   or an attachment (roadmap U4). Team documents and attachments have no URL, so they are buttons
   that call `onOpen`, which the app answers by opening that source's panel.
+
+  The preview is `use:tooltip` with this component's own card as the content: it opens in the top
+  layer and flips below the reference when there is no room above, so a citation in the first
+  line on screen no longer opens its preview off the top of the window, clipped by the transcript.
 -->
 <script lang="ts">
   import type { Citation, Translate } from '@sofee/core';
   import { IconExternalLink } from '@sofee/icons';
   import { safeHref } from '../markdown/safe-href.js';
+  import { tooltip } from '../actions/tooltip.js';
 
   interface Props {
     citation: Citation;
@@ -26,16 +31,19 @@
       : t('agent.sources.teamDocument'),
   );
   let buttonEl: HTMLButtonElement | null = $state(null);
+  let previewEl: HTMLSpanElement | null = $state(null);
+  // Unique per reference: the same [1] can appear in several replies on screen at once.
+  const previewId = `citation-preview-${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
-<span class="citation-host">
+<span class="citation-host" use:tooltip={{ content: previewEl, side: 'top' }}>
   {#if href}
     <a
       class="citation-ref"
       {href}
       target="_blank"
       rel="noreferrer noopener"
-      aria-describedby="citation-preview-{citation.index}"
+      aria-describedby={previewId}
     >
       <sup>[{citation.index}]</sup>
     </a>
@@ -44,7 +52,7 @@
       bind:this={buttonEl}
       type="button"
       class="citation-ref citation-button"
-      aria-describedby="citation-preview-{citation.index}"
+      aria-describedby={previewId}
       aria-label={t('citation.source', { index: citation.index })}
       onclick={() => {
         if (buttonEl) onOpen?.(citation, buttonEl);
@@ -57,7 +65,13 @@
       <sup>[{citation.index}]</sup>
     </span>
   {/if}
-  <span class="citation-preview" id="citation-preview-{citation.index}" role="tooltip">
+  <span
+    bind:this={previewEl}
+    class="citation-preview"
+    id={previewId}
+    role="tooltip"
+    popover="manual"
+  >
     <strong>{t('citation.source', { index: citation.index })}</strong>
     <span>{citation.title}</span>
     {#if isLocal}<span class="citation-kind">{kindLabel}</span>{/if}
@@ -73,7 +87,6 @@
 
 <style>
   .citation-host {
-    position: relative;
     display: inline-block;
   }
 
@@ -106,33 +119,39 @@
     outline-offset: 2px;
   }
 
+  /* Hidden until the tooltip action shows it as a popover in the top layer. The popover UA sheet
+     centres and pads it; both are undone here. */
   .citation-preview {
-    position: absolute;
-    z-index: 5;
-    bottom: calc(100% + var(--space-2));
-    left: 50%;
-    translate: -50% 0;
-    display: flex;
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    z-index: 1000;
+    display: none;
     flex-direction: column;
     gap: 2px;
     width: max-content;
-    max-width: 260px;
+    max-width: min(260px, calc(100vw - 2 * var(--space-2)));
+    overflow: visible;
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-menu);
     background: var(--p-surf-2);
     border: 1px solid var(--p-line);
     box-shadow: var(--p-shadow-menu);
     font-size: 12px;
+    line-height: 1.4;
     color: var(--p-ink);
-    opacity: 0;
     pointer-events: none;
-    transition: opacity var(--motion-menu-duration) var(--motion-menu-easing);
   }
 
-  /* Keyboard focus only: a click leaves the button focused and kept the preview stuck open. */
-  .citation-host:hover .citation-preview,
-  .citation-host:has(.citation-ref:focus-visible) .citation-preview {
-    opacity: 1;
+  .citation-preview:popover-open {
+    display: flex;
+    animation: citation-preview-in var(--motion-menu-duration) var(--motion-menu-easing);
+  }
+
+  @keyframes citation-preview-in {
+    from {
+      opacity: 0;
+    }
   }
 
   .citation-kind {

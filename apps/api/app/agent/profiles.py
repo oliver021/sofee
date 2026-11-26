@@ -113,6 +113,7 @@ DEFAULT_PROFILES: dict[str, dict[str, Any]] = {
             "plan_review": False,
             "subagents": [],
             "limits": {"max_steps": 15, "max_seconds": 120, "max_subagents": 0, "max_searches": 6},
+            "mcp_servers": [],
         },
     },
     "research": {
@@ -138,6 +139,7 @@ DEFAULT_PROFILES: dict[str, dict[str, Any]] = {
                 },
             ],
             "limits": {"max_steps": 40, "max_seconds": 300, "max_subagents": 3, "max_searches": 12},
+            "mcp_servers": [],
         },
     },
     "explore": {
@@ -148,6 +150,7 @@ DEFAULT_PROFILES: dict[str, dict[str, Any]] = {
             "plan_review": False,
             "subagents": [],
             "limits": {"max_steps": 10, "max_seconds": 90, "max_subagents": 0, "max_searches": 3},
+            "mcp_servers": [],
         },
     },
 }
@@ -275,12 +278,14 @@ def build_agent(
     store: BaseStore | None,
     subagent_model: BaseChatModel | None = None,
     middleware_extra: Sequence[Any] = (),
+    mcp_tools: Sequence[BaseTool] = (),
 ):
     """Compila el agente del perfil con `create_deep_agent`.
 
     `tools` es el conjunto de herramientas del perfil (`tools.get_tools`); cada agente recibe
     solo las que nombra su configuración. `subagent_model` (si se da) sustituye al modelo
     principal en los subagentes; sin él, los subagentes usan el modelo del run y su failover.
+    `mcp_tools` solo se añade al agente principal.
     """
     config = profile.config
     main_model = resolved.chat_model
@@ -325,10 +330,18 @@ def build_agent(
             }
         }
 
+    # Una tool MCP que choque con una propia (p. ej. servidor `web` con tool `search`) no se añade.
+    main_tools = _select_tools(tools, config.get("tools", []))
+    taken = {tool.name for tool in main_tools}
+    for tool in mcp_tools:
+        if tool.name not in taken:
+            taken.add(tool.name)
+            main_tools.append(tool)
+
     _disable_general_purpose_subagent(main_model)
     return create_deep_agent(
         model=main_model,
-        tools=_select_tools(tools, config.get("tools", [])),
+        tools=main_tools,
         system_prompt=profile.system_prompt,
         middleware=main_middleware,
         subagents=subagents or None,

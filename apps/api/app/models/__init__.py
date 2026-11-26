@@ -7,6 +7,7 @@ from .feedback import MessageFeedback
 from .integration import IntegrationCredential
 from .kb import KbChunk, KbDocument
 from .login_attempt import LoginAttempt
+from .mcp import McpServer
 from .provider import (
     Provider,
     ProviderCredential,
@@ -29,6 +30,7 @@ __all__ = [
     "AuditLog",
     "Base",
     "LoginAttempt",
+    "McpServer",
     "MessageFeedback",
     "Message",
     "ModelCatalogBinding",
